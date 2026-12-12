@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Logo">
+  <circle cx="100" cy="100" r="80" fill="none" stroke="#1C2A48" stroke-width="14"/>
+  <path d="M45 158 L100 20 L155 158" fill="none" stroke="#1C2A48" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M56 115 H144" stroke="#C1352C" stroke-width="10"/>
+</svg>

@@ -1,0 +1,184 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  FACULTY
+  STUDENT
+}
+
+enum AssignmentStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+
+enum ReminderWindow {
+  H48
+  H24
+  H2
+  FACULTY_SUMMARY
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String? // null until an invited user sets a password
+  role         Role
+  rollNumber   String?  @unique // students only
+  isActive     Boolean  @default(true)
+  createdById  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  coursesTaught Course[]       @relation("CourseFaculty")
+  enrollments   Enrollment[]
+  submissions   Submission[]   @relation("SubmissionStudent")
+  notifications Notification[]
+
+  @@index([role, isActive])
+}
+
+model Course {
+  id          String       @id @default(cuid())
+  code        String       @unique // e.g. "CS201"
+  name        String
+  term        String // e.g. "2026-27 Sem 2"
+  facultyId   String
+  faculty     User         @relation("CourseFaculty", fields: [facultyId], references: [id])
+  enrollments Enrollment[]
+  assignments Assignment[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model Enrollment {
+  id        String   @id @default(cuid())
+  courseId  String
+  studentId String
+  course    Course   @relation(fields: [courseId], references: [id])
+  student   User     @relation(fields: [studentId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@unique([courseId, studentId])
+}
+
+model Assignment {
+  id               String           @id @default(cuid())
+  courseId         String
+  course           Course           @relation(fields: [courseId], references: [id])
+  title            String
+  instructions     String // plain text with line breaks; no rich-text editor in MVP
+  maxMarks         Int
+  dueAt            DateTime
+  lateUntil        DateTime? // null = no late submissions accepted
+  allowedTypes     String[] // e.g. ["pdf","docx","pptx","zip"]
+  maxFileSizeMb    Int              @default(20)
+  maxFiles         Int              @default(5)
+  status           AssignmentStatus @default(DRAFT)
+  gradesReleasedAt DateTime?
+  createdById      String
+  files            File[]
+  submissions      Submission[]
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([courseId, status, dueAt])
+}
+
+model Submission {
+  id           String     @id @default(cuid())
+  assignmentId String
+  studentId    String
+  assignment   Assignment @relation(fields: [assignmentId], references: [id])
+  student      User       @relation("SubmissionStudent", fields: [studentId], references: [id])
+  submittedAt  DateTime // server time only
+  isLate       Boolean    @default(false)
+  version      Int        @default(1)
+  receiptCode  String     @unique // short human-readable code, e.g. "CS201-7KQ2M9"
+  marks        Int?
+  feedback     String?
+  gradedAt     DateTime?
+  gradedById   String?
+  files        File[]
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([assignmentId, studentId])
+}
+
+model File {
+  id           String      @id @default(cuid())
+  storageKey   String      @unique
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  uploadedById String
+  assignmentId String? // set for faculty attachments
+  submissionId String? // set for student submissions
+  assignment   Assignment? @relation(fields: [assignmentId], references: [id])
+  submission   Submission? @relation(fields: [submissionId], references: [id])
+  createdAt    DateTime    @default(now())
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id])
+  type      String // "ASSIGNMENT_PUBLISHED" | "SUBMISSION_RECEIVED" | "GRADES_RELEASED" | "REMINDER" | "DEADLINE_SUMMARY"
+  title     String
+  body      String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+}
+
+model ReminderLog {
+  id           String         @id @default(cuid())
+  assignmentId String
+  userId       String
+  window       ReminderWindow
+  sentAt       DateTime       @default(now())
+
+  @@unique([assignmentId, userId, window]) // guarantees a reminder is never sent twice
+}
+
+model PasswordToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique // store a hash, never the raw token
+  purpose   String // "INVITE" | "RESET"
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String
+  action    String // e.g. "GRADE_UPDATED", "STUDENT_ADDED", "ASSIGNMENT_PUBLISHED"
+  entity    String
+  entityId  String
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+}
+
+model LoginAttempt {
+  email         String    @id
+  count         Int       @default(0)
+  windowStartAt DateTime  @default(now())
+  lockedUntil   DateTime?
+  updatedAt     DateTime  @updatedAt
+}
+
