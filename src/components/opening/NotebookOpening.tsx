@@ -7,7 +7,6 @@ import { loginAction, type LoginActionState } from "@/actions/auth.actions";
 import { Button, Input } from "@/components/ui";
 import { INSTITUTION_NAME, SUPPORT_EMAIL } from "@/lib/constants";
 
-const SESSION_KEY = "classbook_opening_played";
 const RULE_COUNT = 11;
 
 function LogoFrameSvg({
@@ -64,15 +63,13 @@ export function NotebookOpening({
     if (!root) return;
 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const alreadyPlayed = window.sessionStorage.getItem(SESSION_KEY) === "1";
 
-    if (reduced || alreadyPlayed) {
+    if (reduced) {
       root.dataset.opening = "done";
       return;
     }
 
     root.dataset.opening = "playing";
-    window.sessionStorage.setItem(SESSION_KEY, "1");
   }, []);
 
   useEffect(() => {
