@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { PassThrough, Readable } from "node:stream";
-import archiver from "archiver";
+import { ZipArchive, type ArchiverError } from "archiver";
 import { getCurrentActor } from "@/server/auth";
 import { ForbiddenError } from "@/server/permissions";
 import { getStorageDriver } from "@/server/storage";
@@ -31,10 +31,10 @@ export async function GET(
   }
 
   const storage = getStorageDriver();
-  const archive = archiver("zip", { zlib: { level: 6 } });
+  const archive = new ZipArchive({ zlib: { level: 6 } });
   const passThrough = new PassThrough();
 
-  archive.on("error", (err) => {
+  archive.on("error", (err: ArchiverError) => {
     passThrough.destroy(err);
   });
 

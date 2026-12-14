@@ -32,6 +32,13 @@ Online assignment submission system for **MVJ College of Engineering**, designed
    ```
    Open [http://localhost:3000](http://localhost:3000).
 
+## Daily use
+
+- **Admin (`/admin`, `/admin/faculty`, `/admin/courses`):** Invite or deactivate faculty, create and reassign courses, deactivate or reactivate student accounts, and view submission rates and grading turnaround with CSV exports.
+- **Faculty (`/faculty`, `/faculty/courses/[courseId]`, `/faculty/courses/[courseId]/students`, `/faculty/assignments/[assignmentId]`):** Add or import students (`.csv`/`.xlsx`), create/publish/close assignments with attachments, send manual reminders (up to once every 6 hours), grade submissions, download all files as a ZIP, export grades CSV, and view at-risk student analytics.
+- **Student (`/student`, `/student/assignments/[assignmentId]`):** View upcoming, submitted, and past assignments, upload files with progress and signature checks, get a submission receipt, view released red-pen marks and feedback, and track grade trends.
+- **Notifications (`/notifications`):** View unread counts in the header bell, review alerts, and mark all as read.
+
 ## Viewing emails (Mailpit)
 
 All outgoing emails in development go to the local Mailpit container defined in `docker-compose.yml` (`SMTP_HOST=localhost`, `SMTP_PORT=1025`).
@@ -42,7 +49,7 @@ Open the Mailpit inbox viewer in your browser at:
 
 To switch to a real SMTP server later (such as Gmail with an app password), update `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM` in `.env`.
 
-## Running for real use (LAN)
+## Running on the local network
 
 Build the production bundle and start the server bound to `0.0.0.0` so students and faculty on the same Wi-Fi / LAN can connect:
 
@@ -55,7 +62,7 @@ The terminal will print the local URL and your machine's LAN IP address (for exa
 
 ## Scheduled reminders
 
-When `ENABLE_REMINDERS="true"` in `.env`, the Next.js server registers a 15-minute background interval via `src/instrumentation.ts`. You can also trigger reminders manually:
+When `ENABLE_REMINDERS="true"` in `.env`, the Next.js server registers a 15-minute background interval via `src/instrumentation.ts` (and cleans up expired temporary uploads older than 24 hours). You can also trigger reminders manually:
 
 ```bash
 curl -X POST http://localhost:3000/api/cron/reminders -H "x-cron-secret: your-cron-secret"
@@ -85,3 +92,10 @@ This creates timestamped files:
    unzip -o backups/uploads-YYYYMMDD-HHmmss.zip -d .
    ```
 
+## Tests
+
+Run all automated integration and rule tests:
+
+```bash
+npm test
+```

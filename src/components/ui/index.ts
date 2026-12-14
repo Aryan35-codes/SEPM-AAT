@@ -14,4 +14,5 @@ export { ToastProvider, useToast, type ToastTone } from "./Toast";
 export { Tabs, type TabItem } from "./Tabs";
 export { Pagination } from "./Pagination";
 export { EmptyState } from "./EmptyState";
+export { CsvExportButton } from "./CsvExportButton";
 

@@ -22,6 +22,11 @@ import {
 } from "@/lib/file-validation";
 import type { AssignmentFormInput } from "@/lib/validation/assignments";
 import { isGradingOpen } from "./grading.service";
+import {
+  getManualReminderCooldown,
+  notifyAssignmentDeadlineChanged,
+  notifyAssignmentPublished,
+} from "./notifications.service";
 
 /**
  * Single hook point for Phase 5 publish and deadline-change notifications/emails.
@@ -30,8 +35,11 @@ export async function dispatchAssignmentAlertHook(event: {
   type: "PUBLISHED" | "DEADLINE_CHANGED";
   assignmentId: string;
 }): Promise<void> {
-  // Phase 5 will send in-app notifications and emails to enrolled students here.
-  void event;
+  if (event.type === "PUBLISHED") {
+    await notifyAssignmentPublished(event.assignmentId);
+  } else if (event.type === "DEADLINE_CHANGED") {
+    await notifyAssignmentDeadlineChanged(event.assignmentId);
+  }
 }
 
 export type FacultyAssignmentPhaseStatus =
@@ -794,6 +802,7 @@ export async function getFacultyAssignmentDetail(
 
   const hasSubmissions = submissions.length > 0;
   const hasGradedSubmissions = submissions.some((s) => s.marks !== null);
+  const reminderCooldown = await getManualReminderCooldown(assignment.id, now);
 
   return {
     assignment: {
@@ -820,6 +829,7 @@ export async function getFacultyAssignmentDetail(
       })),
     },
     gradingOpen,
+    reminderCooldown,
     hasSubmissions,
     hasGradedSubmissions,
     counts,

@@ -7,6 +7,7 @@ import {
   ForbiddenError,
   type Actor,
 } from "@/server/permissions";
+import { notifyGradesReleased } from "@/server/services/notifications.service";
 import type { SaveGradeInput } from "@/lib/validation/grading";
 
 /**
@@ -15,8 +16,7 @@ import type { SaveGradeInput } from "@/lib/validation/grading";
 export async function dispatchGradesReleasedHook(
   assignmentId: string
 ): Promise<void> {
-  // Phase 5 wires notifications.service here.
-  void assignmentId;
+  await notifyGradesReleased(assignmentId);
 }
 
 export function isGradingOpen(

@@ -60,6 +60,11 @@ export default async function FacultyAssignmentDetailPage({
     <FacultyAssignmentDetailClient
       data={{
         ...data,
+        reminderCooldown: {
+          canSend: data.reminderCooldown.canSend,
+          nextAvailableAt:
+            data.reminderCooldown.nextAvailableAt?.toISOString() ?? null,
+        },
         assignment: {
           ...data.assignment,
           dueAt: data.assignment.dueAt.toISOString(),

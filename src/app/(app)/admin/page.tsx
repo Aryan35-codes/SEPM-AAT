@@ -4,7 +4,9 @@ import { getCurrentActor } from "@/server/auth";
 import { db } from "@/server/db";
 import { isAdmin } from "@/server/permissions";
 import { listStudentsForAdmin } from "@/server/services/users.service";
-import { EmptyState } from "@/components/ui";
+import { getAdminAnalytics } from "@/server/services/analytics.service";
+import { CsvExportButton, EmptyState } from "@/components/ui";
+import { StackedSubmissionBarChart } from "@/components/charts/StackedSubmissionBarChart";
 import { AdminStudentsTable } from "@/components/admin/AdminStudentsTable";
 
 export default async function AdminOverviewPage({
@@ -21,7 +23,7 @@ export default async function AdminOverviewPage({
   const sq = params.sq?.trim() ?? "";
   const spage = Math.max(1, Number(params.spage) || 1);
 
-  const [facultyCount, studentCount, courseCount, courses, studentData] =
+  const [facultyCount, studentCount, courseCount, courses, studentData, analytics] =
     await Promise.all([
       db.user.count({ where: { role: "FACULTY", isActive: true } }),
       db.user.count({ where: { role: "STUDENT", isActive: true } }),
@@ -34,6 +36,7 @@ export default async function AdminOverviewPage({
         },
       }),
       listStudentsForAdmin(actor, { query: sq, page: spage }),
+      getAdminAnalytics(actor),
     ]);
 
   return (
@@ -43,7 +46,7 @@ export default async function AdminOverviewPage({
           Institution overview
         </h1>
         <p className="text-[16px] text-[var(--graphite)] mt-1 mb-0">
-          Active accounts and courses across the college.
+          Active accounts, courses, submission rates, and grading turnaround.
         </p>
       </div>
 
@@ -68,6 +71,230 @@ export default async function AdminOverviewPage({
         </div>
       </div>
 
+      {/* Submission and missing rates by course */}
+      <section className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="text-[20px] font-semibold text-[var(--ink)] m-0">
+            Submission and missing rates by course
+          </h2>
+          {analytics.courseRows.length > 0 && (
+            <CsvExportButton
+              filename="course-submission-rates.csv"
+              headers={[
+                "Course code",
+                "Course name",
+                "Faculty",
+                "Expected submissions",
+                "Submitted",
+                "Late",
+                "Missing",
+                "Submission rate (%)",
+                "Late rate (%)",
+                "Missing rate (%)",
+              ]}
+              rows={analytics.courseRows.map((c) => [
+                c.code,
+                c.name,
+                c.facultyName,
+                c.expectedSubmissions,
+                c.submittedCount,
+                c.lateCount,
+                c.missingCount,
+                c.submissionRatePct,
+                c.lateRatePct,
+                c.missingRatePct,
+              ])}
+            />
+          )}
+        </div>
+
+        {analytics.courseRows.length === 0 ? (
+          <EmptyState
+            title="No course analytics yet"
+            description="Submission rates will appear once courses have past-deadline or closed assignments."
+          />
+        ) : (
+          <>
+            <StackedSubmissionBarChart
+              ariaLabel="Submission and missing breakdown by course"
+              items={analytics.courseRows.map((c) => ({
+                label: c.code,
+                onTime: Math.max(0, c.submittedCount - c.lateCount),
+                late: c.lateCount,
+                missing: c.missingCount,
+              }))}
+            />
+            <div className="border border-[var(--rule)] bg-[var(--sheet)] overflow-x-auto">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-[var(--rule)] bg-[var(--paper)]">
+                    <th className="px-4 py-3 text-[14px] font-semibold text-[var(--graphite)]">
+                      Course
+                    </th>
+                    <th className="px-4 py-3 text-[14px] font-semibold text-[var(--graphite)]">
+                      Faculty
+                    </th>
+                    <th className="px-4 py-3 text-[14px] font-semibold text-[var(--graphite)] text-right">
+                      Submission rate
+                    </th>
+                    <th className="px-4 py-3 text-[14px] font-semibold text-[var(--graphite)] text-right">
+                      Late rate
+                    </th>
+                    <th className="px-4 py-3 text-[14px] font-semibold text-[var(--graphite)] text-right">
+                      Missing rate
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {analytics.courseRows.map((c) => (
+                    <tr
+                      key={c.courseId}
+                      className="border-b border-[var(--rule)] last:border-b-0"
+                    >
+                      <td className="px-4 py-3 text-[14px] font-semibold text-[var(--ink)]">
+                        {c.code} — {c.name}
+                      </td>
+                      <td className="px-4 py-3 text-[14px] text-[var(--ink)]">
+                        {c.facultyName}
+                      </td>
+                      <td className="px-4 py-3 text-[14px] text-[var(--ink)] text-right tabular-nums">
+                        {c.submissionRatePct}%
+                      </td>
+                      <td className="px-4 py-3 text-[14px] text-[var(--graphite)] text-right tabular-nums">
+                        {c.lateRatePct}%
+                      </td>
+                      <td className="px-4 py-3 text-[14px] text-[var(--redpen)] text-right tabular-nums">
+                        {c.missingRatePct}%
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* Grading turnaround per faculty + Active users by role */}
+      <div className="grid grid-cols-2 gap-6 items-start">
+        <section className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="text-[20px] font-semibold text-[var(--ink)] m-0">
+              Grading turnaround
+            </h2>
+            {analytics.facultyTurnaround.length > 0 && (
+              <CsvExportButton
+                filename="faculty-grading-turnaround.csv"
+                headers={["Faculty", "Email", "Released assignments", "Avg days after cutoff"]}
+                rows={analytics.facultyTurnaround.map((f) => [
+                  f.name,
+                  f.email,
+                  f.releasedCount,
+                  f.avgTurnaroundDays ?? "",
+                ])}
+              />
+            )}
+          </div>
+          {analytics.facultyTurnaround.length === 0 ? (
+            <EmptyState
+              title="No faculty yet"
+              description="Add faculty members to track grading turnaround."
+            />
+          ) : (
+            <div className="border border-[var(--rule)] bg-[var(--sheet)] overflow-x-auto">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-[var(--rule)] bg-[var(--paper)]">
+                    <th className="px-4 py-3 text-[14px] font-semibold text-[var(--graphite)]">
+                      Faculty
+                    </th>
+                    <th className="px-4 py-3 text-[14px] font-semibold text-[var(--graphite)] text-right">
+                      Released
+                    </th>
+                    <th className="px-4 py-3 text-[14px] font-semibold text-[var(--graphite)] text-right">
+                      Avg days
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {analytics.facultyTurnaround.map((f) => (
+                    <tr
+                      key={f.facultyId}
+                      className="border-b border-[var(--rule)] last:border-b-0"
+                    >
+                      <td className="px-4 py-3 text-[14px] font-semibold text-[var(--ink)]">
+                        {f.name}
+                      </td>
+                      <td className="px-4 py-3 text-[14px] text-[var(--ink)] text-right tabular-nums">
+                        {f.releasedCount}
+                      </td>
+                      <td className="px-4 py-3 text-[14px] text-[var(--ink)] text-right tabular-nums">
+                        {f.avgTurnaroundDays !== null
+                          ? `${f.avgTurnaroundDays} d`
+                          : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <section className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="text-[20px] font-semibold text-[var(--ink)] m-0">
+              Active users by role
+            </h2>
+            <CsvExportButton
+              filename="active-users-by-role.csv"
+              headers={["Role", "Active", "Inactive"]}
+              rows={analytics.usersByRole.map((u) => [
+                u.role,
+                u.activeCount,
+                u.inactiveCount,
+              ])}
+            />
+          </div>
+          <div className="border border-[var(--rule)] bg-[var(--sheet)] overflow-x-auto">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr className="border-b border-[var(--rule)] bg-[var(--paper)]">
+                  <th className="px-4 py-3 text-[14px] font-semibold text-[var(--graphite)]">
+                    Role
+                  </th>
+                  <th className="px-4 py-3 text-[14px] font-semibold text-[var(--graphite)] text-right">
+                    Active
+                  </th>
+                  <th className="px-4 py-3 text-[14px] font-semibold text-[var(--graphite)] text-right">
+                    Inactive
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {analytics.usersByRole.map((u) => (
+                  <tr
+                    key={u.role}
+                    className="border-b border-[var(--rule)] last:border-b-0"
+                  >
+                    <td className="px-4 py-3 text-[14px] font-semibold text-[var(--ink)]">
+                      {u.role}
+                    </td>
+                    <td className="px-4 py-3 text-[14px] text-[var(--ink)] text-right tabular-nums">
+                      {u.activeCount}
+                    </td>
+                    <td className="px-4 py-3 text-[14px] text-[var(--graphite)] text-right tabular-nums">
+                      {u.inactiveCount}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      {/* Courses summary table */}
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <h2 className="text-[20px] font-semibold text-[var(--ink)] m-0">

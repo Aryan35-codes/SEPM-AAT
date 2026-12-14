@@ -12,6 +12,7 @@ import {
   releaseGradesAction,
   saveGradeAction,
 } from "@/actions/grading.actions";
+import { sendManualReminderAction } from "@/actions/notifications.actions";
 import {
   Button,
   Dialog,
@@ -71,6 +72,10 @@ export interface FacultyAssignmentDetailView {
     attachments: Array<{ id: string; originalName: string; sizeBytes: number }>;
   };
   gradingOpen: boolean;
+  reminderCooldown: {
+    canSend: boolean;
+    nextAvailableAt: string | null;
+  };
   hasSubmissions: boolean;
   hasGradedSubmissions: boolean;
   counts: {
@@ -287,6 +292,21 @@ export function FacultyAssignmentDetailClient({
     });
   };
 
+  const handleSendManualReminder = () => {
+    setActionError(null);
+    startTransition(async () => {
+      const res = await sendManualReminderAction(assignment.id);
+      if (!res.ok) {
+        setActionError(res.error);
+        return;
+      }
+      pushToast(
+        `Reminder sent to ${res.sentCount} ${res.sentCount === 1 ? "student" : "students"}`
+      );
+      router.refresh();
+    });
+  };
+
   const handleExportGradesCsv = () => {
     const header = "roll number,name,status,late,marks,max marks";
     const lines = allRows.map((r) => {
@@ -400,6 +420,23 @@ export function FacultyAssignmentDetailClient({
                   Delete draft
                 </Button>
               </>
+            )}
+            {assignment.status === "PUBLISHED" && !gradingOpen && (
+              <Button
+                variant="secondary"
+                disabled={pending || !data.reminderCooldown.canSend}
+                title={
+                  !data.reminderCooldown.canSend &&
+                  data.reminderCooldown.nextAvailableAt
+                    ? `Available after ${formatIST(data.reminderCooldown.nextAvailableAt)}`
+                    : undefined
+                }
+                onClick={handleSendManualReminder}
+              >
+                {data.reminderCooldown.canSend
+                  ? "Remind students who haven't submitted"
+                  : `Reminder sent (next ${formatIST(data.reminderCooldown.nextAvailableAt!)})`}
+              </Button>
             )}
             {assignment.status === "PUBLISHED" && (
               <Button

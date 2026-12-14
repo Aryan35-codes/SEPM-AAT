@@ -9,7 +9,7 @@ export class LocalStorageDriver implements StorageDriver {
   private readonly rootDir: string;
 
   constructor(baseDir: string) {
-    this.rootDir = path.resolve(process.cwd(), baseDir);
+    this.rootDir = path.resolve(/*turbopackIgnore: true*/ process.cwd(), baseDir);
   }
 
   private resolveSafePath(key: string): string {

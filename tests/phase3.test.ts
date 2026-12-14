@@ -167,6 +167,9 @@ describe("Phase 3: dates, assignments, uploads, submissions, and permissions", (
       await storage.delete(key);
     }
 
+    await db.notification.deleteMany({
+      where: { userId: { in: createdUserIds } },
+    });
     await db.auditLog.deleteMany({
       where: {
         OR: [

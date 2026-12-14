@@ -52,6 +52,9 @@ export async function createAssignmentAction(
 
   revalidatePath("/faculty");
   revalidatePath(`/faculty/courses/${parsed.data.courseId}`);
+  if (intent) {
+    revalidatePath("/student");
+  }
   return res;
 }
 
